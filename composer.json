@@ -1,8 +1,28 @@
 {
     "name": "ahmedgamal/laravel-fawry",
-    "description": "FawryPay payments, refunds, cancel and verified server notifications for Laravel.",
+    "description": "Provides FawryPay charges, status inquiries, refunds, cancellations and server notification verification for Laravel.",
     "type": "library",
     "license": "MIT",
+    "keywords": [
+        "laravel",
+        "fawry",
+        "fawrypay",
+        "payments",
+        "egypt",
+        "php"
+    ],
+    "authors": [
+        {
+            "name": "Ahmed Gamal",
+            "homepage": "https://github.com/ahmed-gamal-dev",
+            "role": "Developer"
+        }
+    ],
+    "homepage": "https://github.com/ahmed-gamal-dev/laravel-fawry",
+    "support": {
+        "issues": "https://github.com/ahmed-gamal-dev/laravel-fawry/issues",
+        "source": "https://github.com/ahmed-gamal-dev/laravel-fawry"
+    },
     "require": {
         "php": "^8.2",
         "ext-bcmath": "*",
