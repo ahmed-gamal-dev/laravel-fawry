@@ -41,6 +41,11 @@ final class Fawry
         return $this->client->chargeSavedCardToken($request);
     }
 
+    public function chargeSavedCardToken3ds(ChargeRequest $request, string $returnUrl): ChargeResponse
+    {
+        return $this->client->chargeSavedCardToken3ds($request, $returnUrl);
+    }
+
     public function getPaymentStatus(string $merchantRefNumber): PaymentStatus
     {
         return $this->client->getPaymentStatus($merchantRefNumber);

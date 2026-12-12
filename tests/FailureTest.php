@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace AhmedGamal\Fawry\Tests;
 
+use AhmedGamal\Fawry\Data\CardToken;
 use AhmedGamal\Fawry\Data\ChargeItem;
 use AhmedGamal\Fawry\Data\ChargeRequest;
+use AhmedGamal\Fawry\Data\ChargeResponse;
 use AhmedGamal\Fawry\Data\Money;
 use AhmedGamal\Fawry\Enums\PaymentMethod;
 use AhmedGamal\Fawry\Exceptions\ApiException;
@@ -38,6 +40,22 @@ final class FailureTest extends TestCase
             self::assertStringNotContainsString('secret-key', $exception->getMessage());
             self::assertStringNotContainsString('sensitive', $exception->getMessage());
         }
+    }
+
+    public function test_authentication_action_cannot_be_returned_with_a_paid_order_status(): void
+    {
+        $this->expectException(InvalidResponseException::class);
+
+        ChargeResponse::fromArray([
+            'merchantRefNumber' => 'merchant-ref-1',
+            'orderStatus' => 'PAID',
+            'statusCode' => 200,
+            'statusDescription' => 'Authentication required',
+            'nextAction' => [
+                'type' => 'THREE_D_SECURE',
+                'redirectUrl' => 'https://atfawry.fawrystaging.com/atfawry/plugin/3ds/test',
+            ],
+        ]);
     }
 
     public function test_http_200_with_provider_failure_code_is_not_success(): void
@@ -142,6 +160,46 @@ final class FailureTest extends TestCase
             self::fail('Zero-value money must throw.');
         } catch (FawryException) {
             Http::assertNothingSent();
+        }
+    }
+
+    public function test_saved_card_data_is_rejected_for_unrelated_payment_methods(): void
+    {
+        Http::preventStrayRequests();
+
+        foreach ([
+            ['cardToken' => new CardToken('saved-token')],
+            ['cvv' => '012'],
+        ] as $sensitiveFields) {
+            try {
+                new ChargeRequest(
+                    'merchant-ref-1',
+                    PaymentMethod::PayAtFawry,
+                    new Money(1234),
+                    '01000000000',
+                    'buyer@example.test',
+                    'A test order',
+                    [new ChargeItem('item-1', 'A test item', new Money(1234), 1)],
+                    ...$sensitiveFields,
+                );
+                self::fail('Saved-card data must not be accepted for another payment method.');
+            } catch (FawryException) {
+                Http::assertNothingSent();
+            }
+        }
+    }
+
+    public function test_final_charge_responses_still_require_an_order_status_without_authentication_action(): void
+    {
+        try {
+            ChargeResponse::fromArray([
+                'merchantRefNumber' => 'merchant-ref-1',
+                'statusCode' => 200,
+                'statusDescription' => 'Operation done successfully',
+            ]);
+            self::fail('Final charge responses require the provider order status.');
+        } catch (InvalidResponseException) {
+            self::assertTrue(true);
         }
     }
 

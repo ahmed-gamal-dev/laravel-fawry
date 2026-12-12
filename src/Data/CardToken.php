@@ -14,4 +14,10 @@ final readonly class CardToken
             throw new FawryException('A saved card token is required.');
         }
     }
+
+    /** @return array{token: string} */
+    public function __debugInfo(): array
+    {
+        return ['token' => '[redacted]'];
+    }
 }

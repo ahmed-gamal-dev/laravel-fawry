@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AhmedGamal\Fawry\Tests;
 
 use AhmedGamal\Fawry\Data\VerifiedNotification;
+use AhmedGamal\Fawry\Enums\PaymentMethod;
 use AhmedGamal\Fawry\Events\NotificationVerified;
 use AhmedGamal\Fawry\Events\PaymentPaid;
 use AhmedGamal\Fawry\Exceptions\InvalidSignatureException;
@@ -59,6 +60,55 @@ final class NotificationTest extends TestCase
         self::assertSame('12.34', $verified->paymentAmount->format());
     }
 
+    public function test_it_verifies_uppercase_pay_at_fawry_before_mapping_the_method(): void
+    {
+        $body = http_build_query([
+            'fawryRefNumber' => '123456',
+            'merchantRefNumber' => '789',
+            'paymentAmount' => '12.34',
+            'orderAmount' => '10.00',
+            'orderStatus' => 'NEW',
+            'paymentMethod' => 'PAYATFAWRY',
+            'messageSignature' => 'c80345e12252f8c30a7eea5b0011207e74c830aaaa36c59927409d20b0b53bd9',
+        ]);
+
+        $verified = $this->app->make(NotificationVerifier::class)->verify($body, [
+            'Content-Type' => 'application/x-www-form-urlencoded',
+        ]);
+
+        self::assertSame('NEW', $verified->orderStatus->value);
+        self::assertSame(PaymentMethod::PayAtFawry, $verified->paymentMethod);
+        self::assertNull($verified->paymentReferenceNumber);
+    }
+
+    public function test_case_only_changes_to_signed_status_or_method_invalidate_the_original_digest(): void
+    {
+        Event::fake();
+        $fields = [
+            'fawryRefNumber' => '123456',
+            'merchantRefNumber' => '789',
+            'paymentAmount' => '12.34',
+            'orderAmount' => '10.00',
+            'orderStatus' => 'PAID',
+            'paymentMethod' => 'PAYATFAWRY',
+            'messageSignature' => '6ced017b8bd03d7c965060144f42f0a4f3050ecd382c82a2ea0465cbfa478ff6',
+        ];
+
+        foreach (['paymentMethod' => 'PayAtFawry', 'orderStatus' => 'Paid'] as $field => $value) {
+            $tampered = $fields;
+            $tampered[$field] = $value;
+            try {
+                $this->app->make(Fawry::class)->handleNotification(
+                    http_build_query($tampered),
+                    ['Content-Type' => 'application/x-www-form-urlencoded'],
+                );
+                self::fail('Case-only changes to signed fields must fail verification.');
+            } catch (InvalidSignatureException) {
+                Event::assertNothingDispatched();
+            }
+        }
+    }
+
     public function test_tampering_missing_fields_wrong_case_and_reordered_signature_fail_closed(): void
     {
         $headers = ['Content-Type' => 'application/x-www-form-urlencoded'];
@@ -76,6 +126,7 @@ final class NotificationTest extends TestCase
         foreach ([
             'tampered amount' => $base + [],
             'missing merchant reference' => array_diff_key($base, ['merchantRefNumber' => true]),
+            'missing signature' => array_diff_key($base, ['messageSignature' => true]),
             'wrong digest case' => [...$base, 'messageSignature' => strtoupper(self::MESSAGE_SIGNATURE)],
             'reordered digest' => [...$base, 'messageSignature' => hash(
                 'sha256',
@@ -91,6 +142,36 @@ final class NotificationTest extends TestCase
                 self::fail('Invalid notifications must not be accepted.');
             } catch (InvalidSignatureException) {
                 self::assertTrue(true);
+            }
+        }
+    }
+
+    public function test_conflicting_reference_aliases_and_invalid_callbacks_dispatch_no_events(): void
+    {
+        Event::fake();
+        $fields = [
+            'fawryRefNumber' => '123456',
+            'merchantRefNumber' => '789',
+            'paymentAmount' => '12.34',
+            'orderAmount' => '10.00',
+            'orderStatus' => 'PAID',
+            'paymentMethod' => 'PayAtFawry',
+            'messageSignature' => self::MESSAGE_SIGNATURE,
+        ];
+
+        foreach ([
+            $fields + ['merchantRefNum' => 'different-merchant-ref'],
+            $fields + ['referenceNumber' => 'different-fawry-ref'],
+            $fields + ['paymentReferenceNumber' => 'different-payment-ref', 'paymentRefrenceNumber' => 'payment-ref'],
+        ] as $conflictingFields) {
+            try {
+                $this->app->make(Fawry::class)->handleNotification(
+                    http_build_query($conflictingFields),
+                    ['Content-Type' => 'application/x-www-form-urlencoded'],
+                );
+                self::fail('Conflicting aliases must fail verification.');
+            } catch (InvalidSignatureException) {
+                Event::assertNothingDispatched();
             }
         }
     }

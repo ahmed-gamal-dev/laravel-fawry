@@ -31,7 +31,11 @@ jobs:
           coverage: none
           tools: composer:v2
       - run: composer require --dev "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-interaction --no-update
-      - run: composer update --prefer-dist --no-interaction --no-progress
+      - if: matrix.php == '8.2'
+        # Laravel 11 is tested for package compatibility only; Composer currently blocks its available versions on advisories.
+        run: composer update --prefer-dist --no-interaction --no-progress --no-security-blocking
+      - if: matrix.php != '8.2'
+        run: composer update --prefer-dist --no-interaction --no-progress
       - run: composer validate --strict
       - run: composer test
       - run: composer format:check

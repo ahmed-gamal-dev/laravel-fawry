@@ -13,38 +13,51 @@ final readonly class ChargeResponse
     public function __construct(
         public ?string $referenceNumber,
         public string $merchantRefNumber,
-        public OrderStatus $orderStatus,
+        public ?OrderStatus $orderStatus,
         public int $statusCode,
         public string $statusDescription,
         public ?Money $orderAmount = null,
         public ?Money $paymentAmount = null,
         public ?string $paymentMethod = null,
         public ?int $paymentTime = null,
+        public ?AuthenticationAction $nextAction = null,
     ) {}
 
     /** @param array<string, mixed> $payload */
     public static function fromArray(array $payload): self
     {
+        $nextAction = array_key_exists('nextAction', $payload) && $payload['nextAction'] !== null
+            ? AuthenticationAction::fromValue($payload['nextAction'])
+            : null;
+
         return new self(
             self::optionalString($payload, 'referenceNumber'),
             self::requiredString($payload, 'merchantRefNumber'),
-            self::status($payload),
+            self::status($payload, $nextAction),
             self::integer($payload, 'statusCode'),
             self::requiredString($payload, 'statusDescription'),
             self::money($payload, 'orderAmount'),
             self::money($payload, 'paymentAmount'),
             self::optionalString($payload, 'paymentMethod'),
             isset($payload['paymentTime']) && is_int($payload['paymentTime']) ? $payload['paymentTime'] : null,
+            $nextAction,
         );
     }
 
     /** @param array<string, mixed> $payload */
-    private static function status(array $payload): OrderStatus
+    private static function status(array $payload, ?AuthenticationAction $nextAction): ?OrderStatus
     {
+        if (! array_key_exists('orderStatus', $payload) && $nextAction !== null) {
+            return null;
+        }
+
         $value = self::requiredString($payload, 'orderStatus');
         $status = OrderStatus::tryFrom(strtoupper($value));
         if ($status === null) {
             throw new InvalidResponseException('Fawry returned an unrecognized order status.');
+        }
+        if ($nextAction !== null && $status === OrderStatus::Paid) {
+            throw new InvalidResponseException('Fawry returned a paid status with an unfinished authentication action.');
         }
 
         return $status;

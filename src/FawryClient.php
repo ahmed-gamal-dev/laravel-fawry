@@ -35,6 +35,10 @@ final class FawryClient
 
     public function createCharge(ChargeRequest $request): ChargeResponse
     {
+        if ($request->paymentMethod === PaymentMethod::Card) {
+            throw new FawryException('Use chargeSavedCardToken() or chargeSavedCardToken3ds() for direct card charges.');
+        }
+
         $signature = $this->signature()->charge($request, $this->config->merchantCode());
         $payload = $request->toArray($this->config, $signature);
         $data = $this->request('POST', self::CHARGE_PATH, $payload);
@@ -44,11 +48,31 @@ final class FawryClient
 
     public function chargeSavedCardToken(ChargeRequest $request): ChargeResponse
     {
-        if ($request->paymentMethod !== PaymentMethod::Card || $request->cardToken === null) {
-            throw new FawryException('A saved card token is required for a card charge.');
+        $this->assertSavedCardRequest($request);
+        $signature = $this->signature()->savedCardCharge($request, $this->config->merchantCode());
+        $payload = $request->toSavedCardArray($this->config, $signature);
+        $data = $this->request('POST', self::CHARGE_PATH, $payload);
+
+        return ChargeResponse::fromArray($data);
+    }
+
+    public function chargeSavedCardToken3ds(ChargeRequest $request, string $returnUrl): ChargeResponse
+    {
+        $this->assertSavedCardRequest($request);
+        if (trim($returnUrl) === '' || filter_var($returnUrl, FILTER_VALIDATE_URL) === false
+            || parse_url($returnUrl, PHP_URL_SCHEME) !== 'https') {
+            throw new FawryException('A direct 3DS charge requires an absolute HTTPS return URL.');
         }
 
-        return $this->createCharge($request);
+        $signature = $this->signature()->savedCardCharge3ds(
+            $request,
+            $this->config->merchantCode(),
+            $returnUrl,
+        );
+        $payload = $request->toSavedCard3dsArray($this->config, $signature, $returnUrl);
+        $data = $this->request('POST', self::CHARGE_PATH, $payload);
+
+        return ChargeResponse::fromArray($data);
     }
 
     public function getPaymentStatus(string $merchantRefNumber): PaymentStatus
@@ -247,5 +271,13 @@ final class FawryClient
     private function signature(): Signature
     {
         return new Signature($this->config->secureKey());
+    }
+
+    private function assertSavedCardRequest(ChargeRequest $request): void
+    {
+        if ($request->paymentMethod !== PaymentMethod::Card || $request->cardToken === null
+            || trim($request->customerProfileId ?? '') === '' || $request->cvv() === null) {
+            throw new FawryException('Direct saved-card charges require a card token, customer profile ID and CVV.');
+        }
     }
 }
