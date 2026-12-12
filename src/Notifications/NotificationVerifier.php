@@ -25,7 +25,7 @@ final readonly class NotificationVerifier
         };
 
         $notification = Notification::fromFields($fields);
-        $expected = (new Signature($this->config->secureKey()))->notification($notification->verified());
+        $expected = (new Signature($this->config->secureKey()))->notificationV2($notification);
         if (! Signature::matches($expected, $notification->messageSignature)) {
             throw new InvalidSignatureException('Fawry notification could not be verified.');
         }

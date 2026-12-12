@@ -18,8 +18,8 @@ final readonly class Notification
         public string $merchantRefNumber,
         public Money $paymentAmount,
         public Money $orderAmount,
-        public OrderStatus $orderStatus,
-        public PaymentMethod $paymentMethod,
+        public string $signedOrderStatus,
+        public string $signedPaymentMethod,
         public ?string $paymentReferenceNumber,
         public string $messageSignature,
     ) {}
@@ -30,11 +30,6 @@ final readonly class Notification
         $merchantRefNumber = self::alias($fields, ['merchantRefNumber', 'merchantRefNum']);
         $fawryRefNumber = self::alias($fields, ['fawryRefNumber', 'referenceNumber']);
         $paymentReferenceNumber = self::optionalAlias($fields, ['paymentRefrenceNumber', 'paymentReferenceNumber']);
-        $status = OrderStatus::tryFrom(self::required($fields, 'orderStatus'));
-        $method = PaymentMethod::tryFrom(self::required($fields, 'paymentMethod'));
-        if ($status === null || $method === null) {
-            throw new InvalidSignatureException('Fawry notification could not be verified.');
-        }
 
         try {
             return new self(
@@ -42,8 +37,8 @@ final readonly class Notification
                 $merchantRefNumber,
                 Money::fromDecimal(self::required($fields, 'paymentAmount')),
                 Money::fromDecimal(self::required($fields, 'orderAmount')),
-                $status,
-                $method,
+                self::required($fields, 'orderStatus'),
+                self::required($fields, 'paymentMethod'),
                 $paymentReferenceNumber,
                 self::required($fields, 'messageSignature'),
             );
@@ -54,13 +49,21 @@ final readonly class Notification
 
     public function verified(): VerifiedNotification
     {
+        $status = OrderStatus::tryFrom($this->signedOrderStatus);
+        $method = $this->signedPaymentMethod === 'PAYATFAWRY'
+            ? PaymentMethod::PayAtFawry
+            : PaymentMethod::tryFrom($this->signedPaymentMethod);
+        if ($status === null || $method === null) {
+            throw new InvalidSignatureException('Fawry notification could not be verified.');
+        }
+
         return new VerifiedNotification(
             $this->fawryRefNumber,
             $this->merchantRefNumber,
             $this->paymentAmount,
             $this->orderAmount,
-            $this->orderStatus,
-            $this->paymentMethod,
+            $status,
+            $method,
             $this->paymentReferenceNumber,
             $this->messageSignature,
         );

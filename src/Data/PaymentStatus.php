@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AhmedGamal\Fawry\Data;
 
 use AhmedGamal\Fawry\Enums\OrderStatus;
+use AhmedGamal\Fawry\Exceptions\InvalidResponseException;
 
 final readonly class PaymentStatus
 {
@@ -22,6 +23,9 @@ final readonly class PaymentStatus
     public static function fromArray(array $payload): self
     {
         $charge = ChargeResponse::fromArray($payload);
+        if ($charge->orderStatus === null) {
+            throw new InvalidResponseException('Fawry returned a status response missing its order status.');
+        }
 
         return new self(
             $charge->referenceNumber,

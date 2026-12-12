@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AhmedGamal\Fawry\Tests;
 
 use AhmedGamal\Fawry\Data\CancelRequest;
+use AhmedGamal\Fawry\Data\CardToken;
 use AhmedGamal\Fawry\Data\ChargeItem;
 use AhmedGamal\Fawry\Data\ChargeRequest;
 use AhmedGamal\Fawry\Data\Money;
@@ -50,6 +51,32 @@ final class SignatureTest extends TestCase
         );
     }
 
+    public function test_saved_card_and_3ds_signatures_match_independent_vectors(): void
+    {
+        $request = new ChargeRequest(
+            'merchant-ref-1',
+            PaymentMethod::Card,
+            new Money(1234),
+            '01000000000',
+            'buyer@example.test',
+            'A test order',
+            [$this->chargeItem()],
+            customerProfileId: 'customer-77',
+            cardToken: new CardToken('saved-token'),
+            cvv: '012',
+        );
+        $signature = new Signature('secret-key');
+
+        self::assertSame(
+            '6ee47a0b822158b6eb39286cd3cbefb4d71528313a7908132ac996d9d8584453',
+            $signature->savedCardCharge($request, 'M123'),
+        );
+        self::assertSame(
+            '25e0feb64fe5033b71c5fbee471ba79a8d3f40311cdacc3c77e76195607af472',
+            $signature->savedCardCharge3ds($request, 'M123', 'https://merchant.example.test/fawry/return'),
+        );
+    }
+
     public function test_notification_signature_matches_independent_vector_and_uses_two_decimals(): void
     {
         $notification = new VerifiedNotification(
@@ -83,5 +110,10 @@ final class SignatureTest extends TestCase
         self::assertFalse(Signature::matches($expected, strtoupper($expected)));
         self::assertFalse(Signature::matches($expected, str_repeat('0', 64)));
         self::assertFalse(Signature::matches($expected, ''));
+    }
+
+    private function chargeItem(): ChargeItem
+    {
+        return new ChargeItem('item-1', 'A test item', new Money(1234), 1);
     }
 }
